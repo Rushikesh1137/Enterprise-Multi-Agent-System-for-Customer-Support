@@ -1,0 +1,34 @@
+{
+    "sqltools.connections": [
+        {
+            "mysqlOptions": {
+                "authProtocol": "default",
+                "enableSsl": "Disabled"
+            },
+            "previewLimit": 50,
+            "server": "localhost",
+            "port": 33060,
+            "driver": "MySQL",
+            "name": "LabWork",
+            "database": "ADBMS_Lab",
+            "username": "Rushikesh",
+            "password": "Gate@2024",
+            "connectionTimeout": 30
+        },
+        {
+            "pgOptions": {
+                "ssl": {
+                    "rejectUnauthorized": true
+                }
+            },
+            "ssh": "Disabled",
+            "previewLimit": 50,
+            "server": "dpg-dcnqtjm8bjmc738aeos0-a.virginia-postgres.render.com",
+            "port": 5432,
+            "driver": "PostgreSQL",
+            "name": "Render Postgresql",
+            "database": "enterprise_agent_e3s1",
+            "username": "enterprise_admin"
+        }
+    ]
+}
