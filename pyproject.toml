@@ -1,0 +1,17 @@
+[project]
+name = "enterprise-multi-agent-system-for-customer-support"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Rushikesh1137", email = "rushikeshpatil.rp7@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+enterprise-multi-agent-system-for-customer-support = "enterprise_multi_agent_system_for_customer_support:main"
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
