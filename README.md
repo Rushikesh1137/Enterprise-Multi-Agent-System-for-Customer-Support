@@ -1,7 +1,6 @@
 # Enterprise-Multi-Agent-System-for-Customer-Support
-# Enterprise Multi-Agent Customer Support System
 
-![Architecture](docs/Enterprise%20Multi-Agent%20Support%20Architecture.png)
+![Architecture](Enterprise%20Multi-Agent%20Support%20Architecture.png)
 
 An enterprise-style customer support application that combines specialized AI agents, retrieval-augmented generation (RAG), durable conversation state, semantic memory, input guardrails, human approval, and observability.
 
