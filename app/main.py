@@ -14,6 +14,7 @@ from app.services.guardrails import validate
 from app.services.facts import extract_facts
 from app.services.memory import seed_policies, upsert_fact, index
 from app.agents.workflow import build
+from fastapi.responses import StreamingResponse
 
 
 BASE = Path(__file__).parent
@@ -62,6 +63,26 @@ def view(thread_id):
     return {'thread_id':thread_id,'status':'completed',
             'answer':state.values.get('answer','No response available.')}
 
+def sse_event(event_name, payload):
+    return (
+        f'event: {event_name}\n'
+        f'data: {json.dumps(payload, default=str)}\n\n'
+    )
+
+
+def stream_content_text(content):
+    if content is None:
+        return ''
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return ''.join(
+            item.get('text', '')
+            for item in content
+            if isinstance(item, dict)
+        )
+    return str(content)
+
 @app.get('/')
 def home(request: Request): return templates.TemplateResponse(request, 'index.html', {})
 
@@ -94,6 +115,116 @@ def chat(req: ChatRequest):
         logging.getLogger(__name__).exception('Chat workflow failed')
         event(thread,'error',{'error_type':type(e).__name__,'message':str(e)[:300]})
         raise HTTPException(500,'Workflow failed; inspect server logs and /api/events/{thread_id}.')
+
+@app.post('/api/chat/stream')
+def chat_stream(req: ChatRequest):
+    thread = req.thread_id or str(uuid.uuid4())
+
+    if req.thread_id:
+        old = workflow.get_state({
+            'configurable': {'thread_id': thread}
+        })
+        if old.interrupts:
+            raise HTTPException(
+                409,
+                'Resolve pending human approval before sending another message.'
+            )
+
+    try:
+        validate(req.question)
+    except ValueError as e:
+        event(thread, 'guardrail_blocked', {'reason': str(e)})
+
+        def blocked_stream():
+            yield sse_event('thread', {'thread_id': thread})
+            yield sse_event('done', {
+                'thread_id': thread,
+                'status': 'completed',
+                'answer': 'I cannot help with that request.',
+            })
+
+        return StreamingResponse(
+            blocked_stream(),
+            media_type='text/event-stream',
+            headers={
+                'Cache-Control': 'no-cache',
+                'X-Accel-Buffering': 'no',
+            },
+        )
+
+    try:
+        extracted = extract_facts(req.question)
+
+        for key, value in extracted.items():
+            upsert_fact(thread, key, value)
+            save_fact(thread, key, value)
+
+        message(thread, 'user', req.question)
+    except Exception as e:
+        logging.getLogger(__name__).exception(
+            'Chat stream preprocessing failed'
+        )
+        event(thread, 'error', {
+            'error_type': type(e).__name__,
+            'message': str(e)[:300],
+        })
+        raise HTTPException(
+            500,
+            'Workflow failed; inspect server logs.'
+        )
+
+    def stream():
+        try:
+            yield sse_event('thread', {'thread_id': thread})
+
+            for item in workflow.stream(
+                {
+                    'question': req.question,
+                    'thread_id': thread,
+                },
+                config={
+                    'configurable': {
+                        'thread_id': thread,
+                    }
+                },
+                stream_mode='messages',
+            ):
+                message_chunk, _metadata = item
+                text = stream_content_text(
+                    getattr(message_chunk, 'content', '')
+                )
+
+                if text:
+                    yield sse_event('token', {'text': text})
+
+            result = view(thread)
+
+            if result['status'] == 'completed':
+                message(thread, 'assistant', result['answer'])
+                yield sse_event('done', result)
+            else:
+                yield sse_event('approval_required', result)
+
+        except Exception as e:
+            logging.getLogger(__name__).exception(
+                'Chat stream workflow failed'
+            )
+            event(thread, 'error', {
+                'error_type': type(e).__name__,
+                'message': str(e)[:300],
+            })
+            yield sse_event('error', {
+                'message': 'Workflow failed; inspect server logs.'
+            })
+
+    return StreamingResponse(
+        stream(),
+        media_type='text/event-stream',
+        headers={
+            'Cache-Control': 'no-cache',
+            'X-Accel-Buffering': 'no',
+        },
+    )
 
 
 @app.post('/api/approve')
